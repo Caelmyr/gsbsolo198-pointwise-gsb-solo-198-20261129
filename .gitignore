@@ -6,3 +6,4 @@ data/
 *.tmp
 *.db*
 .wheelhouse/*.whl
+.scratch/

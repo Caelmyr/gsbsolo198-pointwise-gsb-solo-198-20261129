@@ -14,6 +14,7 @@ const labels = {
   cell_px:"Section cell size (px)", rim_px:"Optical border width (px)", minimum_light:"Minimum original light",
   descriptor:"Image cue", radius:"Sampling radius (px)", gain_limit:"Maximum channel gain",
   max_conflict:"Maximum luminance difference", delta_light:"Luminance change limit",
+  seam_step_px:"Maximum seam step (native pixels)", landmark_weight:"Preservation penalty",
   footprint_px:"Search footprint (px)", minimum_pixels:"Minimum pixels", reference_area_mm2:"Known area (mm²)",
   magenta_floor:"Copper tone colour cue", cyan_floor:"Cyan contrast", threshold_margin:"Cue ambiguity",
   minimum_clearance_mm:"Minimum image margin (mm)", maximum_blue_trace_cue:"Maximum blue trace cue",
@@ -296,6 +297,8 @@ function updateFields() {
   updateSavedOriginalField();
   const examples = {
     overlap: {tiles:[{x:0,y:0},{x:25,y:3}]},
+    "fragment-seam":{tiles:[{x:0,y:0},{x:-8,y:0}],
+      preserve:[{x:16,y:13,capture:1},{x:11,y:14,capture:0}]},
     classify:{training:[{land:"blue_trace",points:[[36,58],[52,58],[52,74],[36,74]]},
                         {land:"copper_tone",points:[[253,58],[272,58],[272,74],[253,74]]}]},
     scale:{references:[{points:[[30,278],[62,278]],length_mm:.64}]},
@@ -402,7 +405,7 @@ function inputForMeasurement(save) {
     params[input.dataset.parameter] = input.type === "number" ? Number(input.value) : input.value;
   }
   const custom = element("advanced").value.trim();
-  if (custom || ["overlap","classify","scale"].includes(operation())) {
+  if (custom || ["overlap","fragment-seam","classify","scale"].includes(operation())) {
     const advanced = JSON.parse(custom || element("advanced").placeholder);
     if (!advanced || typeof advanced !== "object" || Array.isArray(advanced)) throw new Error("Advanced parameters must be a JSON object.");
     Object.assign(params, advanced);
