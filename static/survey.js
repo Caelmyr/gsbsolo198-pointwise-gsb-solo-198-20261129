@@ -17,6 +17,9 @@ const labels = {
   footprint_px:"Search footprint (px)", minimum_pixels:"Minimum pixels", reference_area_mm2:"Known area (mm²)",
   magenta_floor:"Copper tone colour cue", cyan_floor:"Cyan contrast", threshold_margin:"Cue ambiguity",
   minimum_clearance_mm:"Minimum image margin (mm)", maximum_blue_trace_cue:"Maximum blue trace cue",
+  dry_gauge_columns:"Dry gauge (columns)", gauge_span_mm:"Camber gauge span (mm)", layer_mm:"Pressed layer thickness (mm)",
+  stiffness_face:"Wet stiffness of F", stiffness_backing:"Wet stiffness of B", stiffness_liner:"Wet stiffness of C",
+  arch_limit_mm:"Allowed mid-arch (mm)", match_tolerance_mm:"Verification tolerance (mm)",
 };
 const palettes = {
   relief:"linear-gradient(90deg,#1a2632,#315856,#769071,#d2bd83,#fcf0ca)",
@@ -290,6 +293,8 @@ function updateFields() {
     "gauge-row":"Mark both ends of an original native gauge row.",
     "paper-ledger":"Mark two corners of the original coating patch.",
     "paper-repeat":"Choose a saved paper patch or mark another area.",
+    "stock-layup":"Open the gauge card capture and choose its saved stock marks sheet.",
+    "layup-check":"Box the two flip-card reading bands, or measure the full frame.",
   }[operation()] || instructions[tool.drawing];
   element("parameter-fields").replaceChildren(...Object.entries(tool.defaults).map(([field, value]) => configureField(field,value)));
   element("advanced").value = "";
@@ -355,6 +360,10 @@ const savedInput = {
     readout:guide => guide.worksheet_label + " · " + guide.native_placement_count + " placements"},
   "paper-repeat": {source:"paper-ledger", parameter:"paper_finding", label:"Saved matboard stock",
     readout:guide => guide.bounds_xyxy.join(", ")},
+  "stock-layup": {source:"paper-spots", parameter:"stock_finding", label:"Saved gauge card marks",
+    readout:guide => (guide.components ? guide.components.length : 0) + " gauge marks"},
+  "layup-check": {source:"stock-layup", parameter:"layup_finding", label:"Saved liner plan", anyGrid:true,
+    readout:guide => guide.layup_order ? guide.layup_order.join("-") + " · " + guide.predicted_mid_arch_mm + " mm" : "no qualified layup"},
 };
 
 function updateSavedOriginalField() {
@@ -380,9 +389,10 @@ function useSavedOriginal(params) {
   const source = state.captures.find(capture => capture.id === item?.captures[0]);
   const guide = item?.report.guidance;
   const current = state.current;
-  if (!source || !guide || guide.grid[0] !== current.height || guide.grid[1] !== current.width
-      || Math.abs(source.measurement.mm_per_pixel/current.measurement.mm_per_pixel-1) > .005
-      || source.measurement.orientation !== current.measurement.orientation) {
+  const sameGrid = !!source && !!guide && guide.grid[0] === current.height && guide.grid[1] === current.width
+    && Math.abs(source.measurement.mm_per_pixel/current.measurement.mm_per_pixel-1) <= .005
+    && source.measurement.orientation === current.measurement.orientation;
+  if (!source || !guide || (!config.anyGrid && !sameGrid)) {
     throw new Error("Choose a repeat on the same detector grid, pixel spacing and orientation.");
   }
   params[config.parameter] = guide;

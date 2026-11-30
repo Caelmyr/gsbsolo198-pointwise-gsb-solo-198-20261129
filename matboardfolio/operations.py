@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import colour, colour_change, cover, contours, inlets, lineaments, liner_receipt, card_stock, mosaic, patch_grid, native_check, objects, optical_quality, quality, reflectance, registration, render, routes, scale, texture, transects
+from . import colour, colour_change, cover, contours, inlets, lineaments, liner_receipt, card_stock, mosaic, patch_grid, native_check, objects, optical_quality, quality, reflectance, registration, render, routes, scale, texture, transects, warp
 from .store import hash_data, json_text
 from .values import InputError, mapping, record_id, sequence
 
@@ -49,6 +49,12 @@ TOOLS = OrderedDict([
                                {"cell_px":14}, "selection", "Lab lightness")),
     ("paper-change", Operation("Paired matboard stock change", "Matboard stock", 2, 2, "polygon", card_stock.paper_change,
                                 {"paper_change_limit":.09}, "selection", "linear light difference")),
+    ("stock-layup", Operation("Anti-warp liner layup plan", "Matboard stock", 1, 1, "none", warp.layup_plan,
+                               {"dry_gauge_columns":100,"gauge_span_mm":20,"layer_mm":1,
+                                "stiffness_face":2,"stiffness_backing":4,"stiffness_liner":1,"arch_limit_mm":.4},
+                               "selection", "mm")),
+    ("layup-check", Operation("Anti-warp flip card check", "Matboard stock", 1, 1, "polygon", warp.flip_card_check,
+                               {"dark_floor":.23,"minimum_pixels":6,"match_tolerance_mm":.01}, "selection", "mm")),
     ("transect", Operation("Cross-boundary profile", "Inspection scan", 1, 1, "line", transects.transect,
                           {"spacing_mm": .012, "half_width_mm": .024, "blue_trace_threshold": .02, "min_change": .019}, "edge", "relative cue")),
     ("boundary-compare", Operation("Compare boundary transects", "Inspection scan", 2, 2, "line", transects.boundary_difference,

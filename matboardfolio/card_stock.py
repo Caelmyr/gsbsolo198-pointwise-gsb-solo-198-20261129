@@ -85,6 +85,9 @@ def paper_spots(frame,options):
     return {"title":"Native matboard stock marks","annotation":outline.tolist(),"components":items,
         "statistics":{"observed_pixels":int(actual.sum()),"dark_paper_sites":int(marked.sum()),
                       "observed_groups":n,"listed_groups":len(items)},
+        "guidance":{"components":[{"centre":item["centre"],"samples":item["samples"],"bounds":item["bounds"]} for item in items],
+                    "grid":list(frame.shape),"orientation":frame.metadata.orientation,
+                    "scale_mm":frame.metadata.mm_per_pixel,"dark_floor":cutoff,"minimum_pixels":threshold},
         "legend":"Measures original dark markings separately from unavailable photo evidence."}, {
         "main":np.where(actual,lux,np.nan),"support":actual,
         "selection":np.isin(groups,[item["patch"] for item in items]),"uncertain":scope&~valid}

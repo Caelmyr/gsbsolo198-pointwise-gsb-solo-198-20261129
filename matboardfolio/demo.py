@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 
 from .frame import Frame, Scene
 from .liner_receipt import DIRECTIONS, default_geometry
+from .warp import dark_marks, layup_candidates, mark_rows, wet_strains
 
 
 WIDTH, HEIGHT = 466, 288
@@ -61,6 +62,72 @@ def card_photo(index):
     return np.asarray(tile)
 
 
+GAUGE_COLUMNS = {"F": 100.8, "B": 100.2, "C": 101.2}
+
+
+def stock_card_base():
+    y, x = np.indices((HEIGHT, WIDTH))
+    card = np.zeros((HEIGHT, WIDTH, 3), dtype=float)
+    card[:, :] = [214, 202, 174]
+    card += (2.2 * np.sin(x * np.pi / 7) + 2.5 * np.sin(y * np.pi / 9))[:, :, None]
+    return np.rint(card).astype(np.uint8)
+
+
+def ink_dot(image, centre_x, centre_y, radius=4.2, ink=(18, 16, 13)):
+    left, right = max(0, int(centre_x - radius - 2)), min(image.shape[1], int(centre_x + radius + 3))
+    top, bottom = max(0, int(centre_y - radius - 2)), min(image.shape[0], int(centre_y + radius + 3))
+    y, x = np.mgrid[top:bottom, left:right]
+    cover = np.clip(radius + .5 - np.hypot(x - centre_x, y - centre_y), 0, 1)
+    for channel, value in enumerate(ink):
+        image[top:bottom, left:right, channel] = np.rint(
+            image[top:bottom, left:right, channel] * (1 - cover) + value * cover
+        )
+
+
+def gauge_card_photo():
+    tile = Image.fromarray(stock_card_base())
+    draw = ImageDraw.Draw(tile)
+    draw.text((88, 40), "L-21 / FREE STRIP GAUGE CARD", fill=(163, 152, 132))
+    draw.text((88, 226), "DRY GAUGE 100 COLUMNS", fill=(163, 152, 132))
+    for label_y, ply in zip((82, 140, 198), ("F", "B", "C"), strict=True):
+        draw.text((92, label_y), ply, fill=(163, 152, 132))
+    image = np.asarray(tile).astype(float)
+    for row_y, ply in zip((86, 144, 202), ("F", "B", "C"), strict=True):
+        ink_dot(image, 110, row_y)
+        ink_dot(image, 110 + GAUGE_COLUMNS[ply], row_y)
+    return np.rint(image).astype(np.uint8)
+
+
+def flip_card_photo(board_mm, sag_mm):
+    tile = Image.fromarray(stock_card_base())
+    draw = ImageDraw.Draw(tile)
+    draw.text((88, 40), "L-21 / FLIP CAMBER CARD", fill=(163, 152, 132))
+    draw.text((24, 92), "FACE UP", fill=(163, 152, 132))
+    draw.text((24, 192), "FLIPPED", fill=(163, 152, 132))
+    draw.text((88, 250), "0.01 MM PER ROW", fill=(163, 152, 132))
+    image = np.asarray(tile).astype(float)
+    for base_y, tilt, offset_mm in ((96, 1.2, board_mm + sag_mm), (196, -.8, sag_mm - board_mm)):
+        angle = np.radians(tilt)
+        for index, mark_x in enumerate((108, 233, 358)):
+            point_x = 233 + (mark_x - 233) * np.cos(angle)
+            point_y = base_y + (mark_x - 233) * np.sin(angle)
+            if index == 1:
+                point_y += offset_mm / .01
+            ink_dot(image, point_x, point_y)
+    return np.rint(image).astype(np.uint8)
+
+
+def planned_mid_arch(gauge_frame):
+    scope = np.ones(gauge_frame.shape, dtype=bool)
+    items, _, _, _ = dark_marks(gauge_frame, scope, .23, 6)
+    rows = mark_rows([item["centre"] for item in items], 3, 2, "The gauge card")
+    strains, _ = wet_strains(rows, 100)
+    _, chosen = layup_candidates(strains, {"F": 2., "B": 4., "C": 1.}, 1., 20., .4)
+    if chosen is None:
+        raise RuntimeError("The exercise gauge card has no qualified layup.")
+    return chosen["mid_arch_mm"]
+
+
 def survey_frames():
     when = datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc)
     labels = ("L-21 · Original spacer card", "L-21 · Sample airflow imprint",
@@ -79,4 +146,23 @@ def survey_frames():
             "notes": "Procedural native matboard marks with separately recorded detector support.",
         }, synthetic=True)
         frames.append(Frame(card_photo(i), supports, scene))
+    gauge_scene = Scene.read({
+        "name": "L-21 · Free strip gauge card",
+        "captured_at": (when + timedelta(minutes=20)).isoformat(),
+        "orientation": "upright", "light_mode": "reflected", "mm_per_pixel": .1,
+        "instrument": "L-21 humidity-conditioned free strips",
+        "specimen_kind": "matboard-stock", "specimen_part": "paper-patch",
+        "notes": "Free strip gauge card; dry gauge 100 columns per row.",
+    }, synthetic=True)
+    gauge_frame = Frame(gauge_card_photo(), np.ones((HEIGHT, WIDTH), dtype=bool), gauge_scene)
+    frames.append(gauge_frame)
+    flip_scene = Scene.read({
+        "name": "L-21 · Flip camber card",
+        "captured_at": (when + timedelta(minutes=25)).isoformat(),
+        "orientation": "upright", "light_mode": "reflected", "mm_per_pixel": .01,
+        "instrument": "L-21 laminated strip camber gauge",
+        "specimen_kind": "matboard-stock", "specimen_part": "whole-specimen",
+        "notes": "Face-up and flipped reading bands of the laminated strip.",
+    }, synthetic=True)
+    frames.append(Frame(flip_card_photo(planned_mid_arch(gauge_frame), .04), np.ones((HEIGHT, WIDTH), dtype=bool), flip_scene))
     return frames
